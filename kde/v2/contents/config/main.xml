@@ -24,6 +24,9 @@
         <entry name="lyricTextSize" type="Int">
             <default>13</default>
         </entry>
+        <entry name="showTranslatedLyrics" type="Bool">
+            <default>true</default>
+        </entry>
         <entry name="lyricTextColor" type="Color">
             <default>PlasmaCore.Theme.textColor</default>
         </entry>

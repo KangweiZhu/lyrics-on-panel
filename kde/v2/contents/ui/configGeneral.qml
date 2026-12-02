@@ -18,6 +18,7 @@ KCM.SimpleKCM {
     property alias cfg_compatibleModeChecked: compatibleModeRadioButton.checked
 
     property alias cfg_lyricTextSize: lyricTextSizeSpinBox.value 
+    property alias cfg_showTranslatedLyrics: showTranslatedLyricsCheckBox.checked
     property alias cfg_lyricTextColor: lyricTextColorButton.color
     property alias cfg_lyricTextBold: boldButton.checked   
     property alias cfg_lyricTextItalic: italicButton.checked 
@@ -59,6 +60,11 @@ KCM.SimpleKCM {
         QQC2.RadioButton {
             id: compatibleModeRadioButton
             text: i18n("Global Mode")
+        }
+
+        QQC2.CheckBox {
+            id: showTranslatedLyricsCheckBox
+            Kirigami.FormData.label: i18n("Show translated lyrics: ")
         }
 
         QQC2.SpinBox {

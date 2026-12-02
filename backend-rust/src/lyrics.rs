@@ -1,5 +1,5 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     num::NonZeroUsize,
     path::PathBuf,
     sync::Arc,
@@ -64,6 +64,7 @@ impl LyricsKey {
 pub struct LyricLine {
     pub time_us: i64,
     pub lyric: String,
+    pub translation: Option<String>,
 }
 
 pub struct LyricsManager {
@@ -295,12 +296,15 @@ async fn fetch_local(track: &Track) -> Option<Vec<LyricLine>> {
 }
 
 pub fn current_lyric(lyrics: &[LyricLine], position_us: i64) -> Option<String> {
+    current_line(lyrics, position_us).map(|line| line.lyric.clone())
+}
+
+pub fn current_line(lyrics: &[LyricLine], position_us: i64) -> Option<&LyricLine> {
     let index = lyrics.partition_point(|line| line.time_us <= position_us);
     lyrics[..index]
         .iter()
         .rev()
         .find(|line| !line.lyric.is_empty())
-        .map(|line| line.lyric.clone())
 }
 
 pub fn parse_lrc(text: &str) -> Option<Vec<LyricLine>> {
@@ -321,6 +325,7 @@ pub fn parse_lrc(text: &str) -> Option<Vec<LyricLine>> {
         lines.extend(timestamps.into_iter().map(|time_us| LyricLine {
             time_us,
             lyric: lyric.clone(),
+            translation: None,
         }));
     }
     lines.sort_by_key(|line| line.time_us);
@@ -356,6 +361,7 @@ struct YesPlayMusicLyrics {
 
 #[derive(Deserialize)]
 struct YesPlayMusicLrc {
+    #[serde(default)]
     lyric: String,
 }
 
@@ -363,6 +369,7 @@ struct YesPlayMusicLrc {
 struct NeteaseLyrics {
     code: i64,
     lrc: Option<YesPlayMusicLrc>,
+    tlyric: Option<YesPlayMusicLrc>,
 }
 
 impl NeteaseLyrics {
@@ -370,7 +377,18 @@ impl NeteaseLyrics {
         if self.code != 200 {
             return None;
         }
-        parse_lrc(&self.lrc?.lyric)
+        let mut lines = parse_lrc(&self.lrc?.lyric)?;
+        if let Some(translated_lines) = self.tlyric.and_then(|lrc| parse_lrc(&lrc.lyric)) {
+            let translations: HashMap<_, _> = translated_lines
+                .into_iter()
+                .filter(|line| !line.lyric.is_empty())
+                .map(|line| (line.time_us, line.lyric))
+                .collect();
+            for line in &mut lines {
+                line.translation = translations.get(&line.time_us).cloned();
+            }
+        }
+        Some(lines)
     }
 }
 
@@ -383,7 +401,8 @@ struct LrcLibEntry {
 #[cfg(test)]
 mod tests {
     use super::{
-        current_lyric, open_orpheus_song_id, parse_lrc, LyricLine, LyricsKey, LyricsManager,
+        current_line, current_lyric, open_orpheus_song_id, parse_lrc, LyricLine, LyricsKey,
+        LyricsManager,
         NeteaseLyrics,
     };
     use crate::model::{PlaybackStatus, PlayerState, Track};
@@ -457,6 +476,7 @@ mod tests {
                 lyrics: Some(std::sync::Arc::new(vec![LyricLine {
                     time_us: 0,
                     lyric: "NetEase".into(),
+                    translation: None,
                 }])),
                 stored_at: Instant::now(),
             },
@@ -494,7 +514,11 @@ mod tests {
                 for version in ["lv", "kv", "tv", "yv", "rv"] {
                     assert_eq!(query[version], "-1");
                 }
-                Json(serde_json::json!({"code":200,"lrc":{"lyric":"[00:01]first\n[00:02]second"}}))
+                Json(serde_json::json!({
+                    "code": 200,
+                    "lrc": {"lyric": "[00:01]first\n[00:02]second\n[00:03]third"},
+                    "tlyric": {"lyric": "[00:01.00]第一句\n[00:01.50]未匹配\n[00:03]第三句"}
+                }))
             }),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -506,8 +530,14 @@ mod tests {
             ..Track::default()
         };
         let lyrics = manager.fetch_netease(&track, &endpoint).await.unwrap();
-        assert_eq!(current_lyric(&lyrics, 1_500_000).as_deref(), Some("first"));
-        assert_eq!(current_lyric(&lyrics, 2_000_000).as_deref(), Some("second"));
+        let first = current_line(&lyrics, 1_500_000).unwrap();
+        assert_eq!(first.lyric, "first");
+        assert_eq!(first.translation.as_deref(), Some("第一句"));
+        let second = current_line(&lyrics, 2_000_000).unwrap();
+        assert_eq!(second.lyric, "second");
+        assert_eq!(second.translation, None);
+        let third = current_line(&lyrics, 3_000_000).unwrap();
+        assert_eq!(third.translation.as_deref(), Some("第三句"));
         server.abort();
     }
 
@@ -519,15 +549,18 @@ mod tests {
             vec![
                 LyricLine {
                     time_us: 1_500_000,
-                    lyric: "hello".into()
+                    lyric: "hello".into(),
+                    translation: None,
                 },
                 LyricLine {
                     time_us: 3_125_000,
-                    lyric: "hello".into()
+                    lyric: "hello".into(),
+                    translation: None,
                 },
                 LyricLine {
                     time_us: 62_000_000,
-                    lyric: "world".into()
+                    lyric: "world".into(),
+                    translation: None,
                 },
             ]
         );

@@ -112,6 +112,8 @@ pub struct TrackResponse {
 #[derive(Serialize)]
 pub struct LyricsResponse {
     pub current_lyric: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translated_lyric: Option<String>,
 }
 
 #[cfg(test)]
@@ -173,6 +175,7 @@ mod tests {
             position_ms: 1_000_000,
             lyrics: Some(LyricsResponse {
                 current_lyric: Some("line".into()),
+                translated_lyric: None,
             }),
             available_players: vec!["org.mpris.MediaPlayer2.test".into()],
         };
