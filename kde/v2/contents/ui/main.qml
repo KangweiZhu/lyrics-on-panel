@@ -22,11 +22,23 @@ PlasmoidItem {
     id: root
 
     width: 0
-    height: lyricText.contentHeight
+    height: preferredLyricsHeight
 
     preferredRepresentation: fullRepresentation
     Layout.preferredWidth: config_preferedWidgetWidth
-    Layout.preferredHeight: lyricText.contentHeight
+    Layout.preferredHeight: preferredLyricsHeight
+
+    readonly property bool showTranslation: config_showTranslatedLyrics && currentLyric !== "" && currentTranslation !== ""
+    readonly property real preferredLyricsHeight: showTranslation
+        ? 2 * Math.ceil(preferredLyricFont.lineSpacing)
+        : lyricText.contentHeight
+
+    FontMetrics {
+        id: preferredLyricFont
+        font.pixelSize: config_lyricTextSize
+        font.bold: config_lyricTextBold
+        font.italic: config_lyricTextItalic
+    }
 
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground | PlasmaCore.Types.ConfigurableBackground
 
@@ -51,22 +63,16 @@ PlasmoidItem {
                 }
             }
 
-            TextMetrics {
-                id: lyricTextMetrics
-                font: lyricText.font
-                text: currentLyric || lrc_not_exists
-            }
-
             SequentialAnimation {
                 id: lyricBounceAnimation
-                running: lyricTextMetrics.width > lyricTextContainer.width && playbackStatus === "playing"
+                running: lyricText.contentWidth > lyricTextContainer.width && playbackStatus === "playing"
                 loops: Animation.Infinite
 
                 PropertyAnimation {
                     target: lyricText
                     property: "xPosition"
                     from: 0
-                    to: lyricTextContainer.width - lyricTextMetrics.width
+                    to: lyricTextContainer.width - lyricText.contentWidth
                     duration: animationDuration
                     easing.type: Easing.Linear
                 }
@@ -76,7 +82,7 @@ PlasmoidItem {
                 PropertyAnimation {
                     target: lyricText
                     property: "xPosition"
-                    from: lyricTextContainer.width - lyricTextMetrics.width
+                    from: lyricTextContainer.width - lyricText.contentWidth
                     to: 0
                     duration: animationDuration
                     easing.type: Easing.Linear
@@ -91,7 +97,7 @@ PlasmoidItem {
                 running: false
                 repeat: false
                 onTriggered: {
-                    if (lyricTextMetrics.width > lyricTextContainer.width && playbackStatus === "playing") {
+                    if (lyricText.contentWidth > lyricTextContainer.width && playbackStatus === "playing") {
                         lyricText.xPosition = 0
                         lyricBounceAnimation.start()
                     }
@@ -105,22 +111,26 @@ PlasmoidItem {
                 font.pixelSize: config_lyricTextSize
                 font.bold: config_lyricTextBold
                 font.italic: config_lyricTextItalic
-                anchors.verticalCenter: parent.verticalCenter
-                anchors.verticalCenterOffset: config_lyricTextVerticalOffset
+                fontSizeMode: root.showTranslation ? Text.VerticalFit : Text.FixedSize
+                minimumPixelSize: 1
+                verticalAlignment: Text.AlignVCenter
+                height: root.showTranslation ? Math.floor(parent.height / 2) : implicitHeight
+                y: (parent.height - (root.showTranslation ? 2 * height : height)) / 2
+                    + config_lyricTextVerticalOffset
                 
                 property real initialXPosition: {
                     if (config_lyricTextAlignment === 0) {
                         return 0
                     } else if (config_lyricTextAlignment === 1) {
-                        return (lyricTextContainer.width - lyricTextMetrics.width) / 2
+                        return (lyricTextContainer.width - lyricText.contentWidth) / 2
                     } else {
-                        return lyricTextContainer.width - lyricTextMetrics.width
+                        return lyricTextContainer.width - lyricText.contentWidth
                     }
                 }
                 
                 property real xPosition: initialXPosition
                 
-                x: lyricTextMetrics.width <= lyricTextContainer.width || !lyricBounceAnimation.running
+                x: lyricText.contentWidth <= lyricTextContainer.width || !lyricBounceAnimation.running
                     ? initialXPosition
                     : xPosition
 
@@ -128,6 +138,23 @@ PlasmoidItem {
                     lyricBounceAnimation.stop()
                     restartTimer.start()
                 }
+            }
+
+            Text {
+                id: translatedLyricText
+                visible: root.showTranslation
+                text: currentTranslation
+                textFormat: Text.PlainText
+                color: config_lyricTextColor
+                font: lyricText.font
+                width: parent.width
+                height: lyricText.height
+                y: lyricText.y + lyricText.height
+                fontSizeMode: Text.VerticalFit
+                minimumPixelSize: 1
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: [Text.AlignLeft, Text.AlignHCenter, Text.AlignRight][config_lyricTextAlignment]
+                elide: Text.ElideRight
             }
         }
 
@@ -276,6 +303,7 @@ PlasmoidItem {
     property bool config_openOrpheusChecked: Plasmoid.configuration.openOrpheusChecked
     property bool config_compatibleModeChecked: Plasmoid.configuration.compatibleModeChecked
 
+    readonly property bool config_showTranslatedLyrics: Plasmoid.configuration.showTranslatedLyrics
     property int config_lyricTextSize: Plasmoid.configuration.lyricTextSize
     property string config_lyricTextColor: Plasmoid.configuration.lyricTextColor
     property bool config_lyricTextBold: Plasmoid.configuration.lyricTextBold
@@ -298,6 +326,7 @@ PlasmoidItem {
 
     property string playbackStatus: "stopped"
     property string currentLyric: ""
+    property string currentTranslation: ""
     property string currentTitle: ""
     property string currentArtist: ""
     property string currentAlbum: ""
@@ -311,7 +340,7 @@ PlasmoidItem {
     readonly property int pollInterval: playbackStatus === "playing"
         ? 250
         : (hasActivePlayer ? 1000 : 3000)
-    property int animationDuration: Math.max(2000, Math.abs((lyricTextContainer.width - lyricTextMetrics.width) / 50 * 1000))
+    property int animationDuration: Math.max(2000, Math.abs((lyricTextContainer.width - lyricText.contentWidth) / 50 * 1000))
 
     property string requestedPlayer: {
         if (config_openOrpheusChecked) {
@@ -352,10 +381,12 @@ PlasmoidItem {
                 console.log("Poll WebSocket closed, reconnecting...")
                 hasActivePlayer = false
                 currentLyric = ""
+                currentTranslation = ""
                 reconnectTimer.start()
             } else if (pollSocket.status === WebSocket.Error) {
                 console.log("Poll WebSocket error:", pollSocket.errorString)
                 hasActivePlayer = false
+                currentTranslation = ""
                 reconnectTimer.start()
             }
         }
@@ -436,6 +467,7 @@ PlasmoidItem {
         if (!data || !data.player) {
             hasActivePlayer = false
             currentLyric = ""
+            currentTranslation = ""
             currentTitle = ""
             currentArtist = ""
             currentAlbum = ""
@@ -458,11 +490,8 @@ PlasmoidItem {
             currentAlbum = data.track.album || ""
         }
 
-        if (data.lyrics && data.lyrics.current_lyric) {
-            currentLyric = data.lyrics.current_lyric
-        } else {
-            currentLyric = ""
-        }
+        currentLyric = data.lyrics?.current_lyric || ""
+        currentTranslation = data.lyrics?.translated_lyric || ""
 
         if (data.available_players) {
             availablePlayers = data.available_players

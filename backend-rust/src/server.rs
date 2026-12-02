@@ -18,7 +18,7 @@ use tokio::sync::{RwLock, Semaphore};
 
 use crate::{
     lxmusic::LxMusicManager,
-    lyrics::{current_lyric, is_open_orpheus, LyricsManager},
+    lyrics::{current_line, is_open_orpheus, LyricsManager},
     model::{
         LyricsResponse, PlaybackStatus, PlayerResponse, PlayerState, PollState, TrackResponse,
     },
@@ -139,22 +139,25 @@ async fn poll_socket(mut socket: WebSocket, state: AppState) {
         let response = match selected {
             Some(player) => {
                 let position_us = player.position_us(Instant::now());
-                let current_lyric = if !global_mode && player.identity == "lx-music-desktop" {
-                    state
-                        .lxmusic
-                        .current_lyric(
-                            request.lx_music_port.unwrap_or(23330),
-                            &player.track.title,
-                            position_us,
-                        )
-                        .await
+                let lyrics = if !global_mode && player.identity == "lx-music-desktop" {
+                    LyricsResponse {
+                        current_lyric: state
+                            .lxmusic
+                            .current_lyric(
+                                request.lx_music_port.unwrap_or(23330),
+                                &player.track.title,
+                                position_us,
+                            )
+                            .await,
+                        translated_lyric: None,
+                    }
                 } else {
-                    state
-                        .lyrics
-                        .get_or_schedule(player, global_mode)
-                        .await
-                        .as_deref()
-                        .and_then(|lines| current_lyric(lines, position_us))
+                    let lines = state.lyrics.get_or_schedule(player, global_mode).await;
+                    let line = lines.as_deref().and_then(|lines| current_line(lines, position_us));
+                    LyricsResponse {
+                        current_lyric: line.map(|line| line.lyric.clone()),
+                        translated_lyric: line.and_then(|line| line.translation.clone()),
+                    }
                 };
                 PollState {
                     playback_status: player.playback_status.as_str(),
@@ -169,7 +172,7 @@ async fn poll_socket(mut socket: WebSocket, state: AppState) {
                         duration: player.track.duration_us,
                     }),
                     position_ms: position_us,
-                    lyrics: Some(LyricsResponse { current_lyric }),
+                    lyrics: Some(lyrics),
                     available_players,
                 }
             }
