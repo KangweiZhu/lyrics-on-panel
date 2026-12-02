@@ -24,6 +24,7 @@ KCM.SimpleKCM {
     property alias cfg_lyricTextVerticalOffset: lyricTextVerticalOffsetSpinBox.value
     property alias cfg_lyricTextAlignment: lyricTextAlignmentComboBox.currentIndex
 
+    property alias cfg_hideMediaControls: hideMediaControlsCheckBox.checked
     property alias cfg_mediaControllSpacing: mediaControllSpacingSpinBox.value
     property alias cfg_mediaControllItemSize: mediaControllItemSizeSpinBox.value
     property alias cfg_mediaControllItemVerticalOffset: mediaControllItemVerticalOffsetSpinBox.value
@@ -79,6 +80,11 @@ KCM.SimpleKCM {
                 model: [i18n("Left"), i18n("Center"), i18n("Right")]
                 currentIndex: 2
             }
+        }
+
+        QQC2.CheckBox {
+            id: hideMediaControlsCheckBox
+            Kirigami.FormData.label: i18n("Hide media controls: ")
         }
 
         QQC2.SpinBox {
