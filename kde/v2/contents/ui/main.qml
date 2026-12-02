@@ -133,6 +133,7 @@ PlasmoidItem {
 
         RowLayout {
             id: iconsContainer
+            visible: !config_hideMediaControls
             Layout.preferredWidth: 5 * config_mediaControllItemSize + 4 * config_mediaControllSpacing
             Layout.preferredHeight: config_mediaControllItemSize
             Layout.alignment: Qt.AlignVCenter
@@ -283,6 +284,7 @@ PlasmoidItem {
     property int config_lyricTextVerticalOffset: Plasmoid.configuration.lyricTextVerticalOffset
     property int config_lyricTextAlignment: Plasmoid.configuration.lyricTextAlignment
 
+    readonly property bool config_hideMediaControls: Plasmoid.configuration.hideMediaControls
     property int config_mediaControllSpacing: Plasmoid.configuration.mediaControllSpacing
     property int config_mediaControllItemSize: Plasmoid.configuration.mediaControllItemSize
     property int config_mediaControllItemVerticalOffset: Plasmoid.configuration.mediaControllItemVerticalOffset

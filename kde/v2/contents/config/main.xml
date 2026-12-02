@@ -36,6 +36,9 @@
         <entry name="mediaControllSpacing" type="Int"> 
             <default>10</default>
         </entry>
+        <entry name="hideMediaControls" type="Bool">
+            <default>false</default>
+        </entry>
         <entry name="mediaControllItemSize" type="Int">
             <default>15</default>
         </entry>
